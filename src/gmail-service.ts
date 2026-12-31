@@ -455,6 +455,30 @@ export class GmailService {
     };
   }
 
+  /**
+   * RFC 2047: a header with non-ASCII text (curly quotes, "·") must be encoded,
+   * or mail clients show mojibake. Each encoded word stays within 75 characters
+   * (at most 45 UTF-8 bytes, whole characters only); words fold onto new lines.
+   * CR/LF are stripped so a subject can't inject headers.
+   */
+  private encodeHeader(value: string): string {
+    const clean = value.replace(/[\r\n]+/g, " ");
+    if (/^[\x00-\x7F]*$/.test(clean)) return clean;
+    const words: string[] = [];
+    let chunk = "";
+    for (const ch of clean) {
+      if (Buffer.byteLength(chunk + ch, "utf-8") > 45) {
+        words.push(chunk);
+        chunk = "";
+      }
+      chunk += ch;
+    }
+    if (chunk) words.push(chunk);
+    return words
+      .map((w) => `=?UTF-8?B?${Buffer.from(w, "utf-8").toString("base64")}?=`)
+      .join("\r\n ");
+  }
+
   private ensureReplyPrefix(subject: string): string {
     const trimmed = (subject ?? "").trim();
     return /^re:\s/i.test(trimmed) ? trimmed : `Re: ${trimmed}`;
@@ -507,7 +531,7 @@ export class GmailService {
     lines.push(`To: ${opts.to.join(", ")}`);
     if (opts.cc && opts.cc.length > 0) lines.push(`Cc: ${opts.cc.join(", ")}`);
     if (opts.bcc && opts.bcc.length > 0) lines.push(`Bcc: ${opts.bcc.join(", ")}`);
-    lines.push(`Subject: ${encodeHeader(opts.subject)}`);
+    lines.push(`Subject: ${this.encodeHeader(opts.subject)}`);
     lines.push(`MIME-Version: 1.0`);
     lines.push(`Content-Type: text/plain; charset="UTF-8"`);
     lines.push(`Content-Transfer-Encoding: 8bit`);
@@ -657,10 +681,4 @@ export class GmailService {
     }
     return [...new Set(links)];
   }
-}
-
-/** RFC 2047: a header with non-ASCII text (curly quotes, "·") must be encoded, or mail clients show mojibake. */
-export function encodeHeader(value: string): string {
-  if (/^[\x00-\x7F]*$/.test(value)) return value;
-  return `=?UTF-8?B?${Buffer.from(value, "utf8").toString("base64")}?=`;
 }
