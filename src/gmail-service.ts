@@ -507,10 +507,10 @@ export class GmailService {
     lines.push(`To: ${opts.to.join(", ")}`);
     if (opts.cc && opts.cc.length > 0) lines.push(`Cc: ${opts.cc.join(", ")}`);
     if (opts.bcc && opts.bcc.length > 0) lines.push(`Bcc: ${opts.bcc.join(", ")}`);
-    lines.push(`Subject: ${opts.subject}`);
+    lines.push(`Subject: ${encodeHeader(opts.subject)}`);
     lines.push(`MIME-Version: 1.0`);
     lines.push(`Content-Type: text/plain; charset="UTF-8"`);
-    lines.push(`Content-Transfer-Encoding: 7bit`);
+    lines.push(`Content-Transfer-Encoding: 8bit`);
 
     let threadId: string | undefined;
     if (opts.inReplyToMessageId) {
@@ -657,4 +657,10 @@ export class GmailService {
     }
     return [...new Set(links)];
   }
+}
+
+/** RFC 2047: a header with non-ASCII text (curly quotes, "·") must be encoded, or mail clients show mojibake. */
+export function encodeHeader(value: string): string {
+  if (/^[\x00-\x7F]*$/.test(value)) return value;
+  return `=?UTF-8?B?${Buffer.from(value, "utf8").toString("base64")}?=`;
 }
